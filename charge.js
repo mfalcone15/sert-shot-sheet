@@ -57,11 +57,20 @@
     var psi = lbsTnt != null && volume != null ? PSI_COEFFICIENT * Math.pow(lbsTnt / volume, PSI_EXPONENT) : null;
     return { totalGrains: total, lbs: lbs, lbsTnt: lbsTnt, msdFt: msd, volumeCuFt: volume, psi: psi, status: pressureStatus(psi) };
   }
+  function nonelLine(report) {
+    var method = String(report && report.primingMethod || "").trim();
+    if (method !== "Single" && method !== "Double") return null;
+    var quantity = method === "Double" ? "2" : "1";
+    var grains = method === "Double" ? 30.8 : 15.4;
+    return { type: "NONEL blasting cap", quantity: quantity, grains: grains, grainsText: method === "Double" ? "30.8" : "15.4" };
+  }
   function buildWork(report) {
     var grains = (report.explosives || []).map(function (line) {
       var n = parseNum(line.grains);
       return n == null ? NaN : n;
     });
+    var nonel = nonelLine(report);
+    if (nonel) grains.push(nonel.grains);
     var figures = computeCharge({
       grains: grains,
       reFactor: parseNum(report.reFactor),
@@ -86,13 +95,14 @@
       { id: "volume", title: "Room volume", formula: "Length × width × height", expression: figures && figures.volumeCuFt != null ? length + " × " + width + " × " + height : "", result: figures && figures.volumeCuFt != null ? formatVolume(figures.volumeCuFt) + " ft³" : "—", note: "" },
       { id: "psi", title: "Interior overpressure", formula: "(LBS TNT / volume)^0.72 × 2410", expression: figures && figures.psi != null && tntExpr && volumeExpr ? "[" + tntExpr + " ÷ " + volumeExpr + "]^0.72 × 2410" : "", result: figures && figures.psi != null ? figures.psi.toFixed(2) + " PSI" : "—", note: "" },
     ];
-    return { figures: figures, steps: steps };
+    return { figures: figures, steps: steps, nonel: nonel };
   }
   root.Charge = {
     FORMULA_LINES: FORMULA_LINES,
     parseNum: parseNum,
     computeCharge: computeCharge,
     buildWork: buildWork,
+    nonelLine: nonelLine,
     statusCopy: statusCopy,
     formatGrains: formatGrains,
     formatVolume: formatVolume,

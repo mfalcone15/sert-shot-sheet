@@ -30,7 +30,7 @@ textarea { min-height: 96px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .formulas { margin: 12px 0 0; padding: 8px 12px; background: #fbf8f1; border-radius: 8px; font-size: 0.82rem; line-height: 1.45; }
 .formulas li { margin: 2px 0; }
-.card { border: 1px solid #c5b59b; border-radius: 8px; padding: 12px; margin-top: 10px; }
+.card.auto-line { background: #fbf8f1; border-style: dashed; }
 .row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .nums { font-variant-numeric: tabular-nums; }
 .big { font-size: 1.35rem; font-weight: 700; }

@@ -179,10 +179,18 @@ function outcomeFields(r) {
 function reportFields(r) { return identityPairs(r); }
 function worksheetFields(r) {
   const rows = [];
-  (r.explosives || []).forEach((line, i) => {
+  const listed = (r.explosives || []).map((line) => ({
+    type: line.type,
+    qtyLabel: "amount",
+    qty: line.amount,
+    grains: line.grains,
+  }));
+  const nonel = Charge.nonelLine(r);
+  if (nonel) listed.push({ type: nonel.type, qtyLabel: "quantity", qty: nonel.quantity, grains: nonel.grainsText });
+  listed.forEach((line, i) => {
     const n = i + 1;
     rows.push(["Explosive " + n + " — type", line.type || "—"]);
-    rows.push(["Explosive " + n + " — amount", line.amount || "—"]);
+    rows.push(["Explosive " + n + " — " + line.qtyLabel, line.qty || "—"]);
     rows.push(["Explosive " + n + " — grains", line.grains || "—"]);
   });
   rows.push(
@@ -225,6 +233,7 @@ function renderWork(host, r) {
   total.className = "row";
   el("strong", "Total grains", total);
   el("span", work.figures ? Charge.formatGrains(work.figures.totalGrains) : "—", total).className = "big nums";
+  if (work.nonel) el("p", "Includes NONEL blasting cap, " + work.nonel.grainsText + " gr, in the net explosive weight.", host).className = "muted";
   work.steps.forEach((step) => {
     const row = el("div", null, host);
     row.className = "step";
@@ -330,8 +339,13 @@ function edit(existing) {
   textInput(tg.lastChild, current.chargeName, (v) => { current.chargeName = v; autoSave(); });
   labeled("Method of adhesion", target);
   textInput(target.lastChild, current.adhesionMethod, (v) => { current.adhesionMethod = v; autoSave(); });
-  labeled("Priming method", target);
-  selectInput(target.lastChild, current.primingMethod, ["Single", "Double"], (v) => { current.primingMethod = v; autoSave(); }, true);
+  labeled("Priming method", target, "Single adds 1 NONEL blasting cap (15.4 gr). Double adds 2 (30.8 gr). Counted last and added to total grains.");
+  selectInput(target.lastChild, current.primingMethod, ["Single", "Double"], (v) => {
+    current.primingMethod = v;
+    autoSave();
+    drawLines();
+    renderWork(results, current);
+  }, true);
 
   const sheet = section("Charge worksheet", "Runs the shot-sheet formulas on this device. Administrative test aid only — not an approved safety determination. Amount is a note and is not multiplied. Room size is in feet.");
   const formulas = el("ul", null, sheet);
@@ -371,7 +385,7 @@ function edit(existing) {
       const pair = el("div", null, card);
       pair.className = "grid-2";
       labeled("Amount", pair);
-      textInput(pair.lastChild, line.amount, (v) => { line.amount = v; autoSave(); }, { placeholder: "2 strips" });
+      textInput(pair.lastChild, line.amount, (v) => { line.amount = v; autoSave(); }, { placeholder: "total inches" });
       labeled("Grains", pair);
       const grains = textInput(pair.lastChild, line.grains, (v) => {
         line.grains = v;
@@ -385,6 +399,24 @@ function edit(existing) {
       }, { mode: "decimal", placeholder: "0" });
       if (index === 0) grains.id = "grains";
     });
+    const nonel = Charge.nonelLine(current);
+    if (nonel) {
+      const card = el("div", null, linesHost);
+      card.className = "card auto-line";
+      card.id = "nonel-line";
+      const head = el("div", null, card);
+      head.className = "row";
+      el("strong", "Explosive " + (current.explosives.length + 1), head);
+      el("p", "NONEL blasting cap. Set by priming method and added to total grains.", card).className = "muted";
+      const pair = el("div", null, card);
+      pair.className = "grid-2";
+      const qty = el("div", null, pair);
+      el("strong", "Quantity", qty);
+      el("p", nonel.quantity, qty).className = "big nums";
+      const grains = el("div", null, pair);
+      el("strong", "Grains", grains);
+      el("p", nonel.grainsText, grains).className = "big nums";
+    }
     btn("Add explosive", () => {
       if (current.explosives.length >= 12) { note("Maximum 12 explosive lines."); return; }
       current.explosives.push(blankLine());
