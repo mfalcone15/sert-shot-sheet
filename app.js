@@ -173,11 +173,50 @@ function outcomeFields(r) {
     if (r[o[0]] === o[3]) rows.push([o[2] + " — comments", r[o[1]] || "—"]);
   });
   rows.push(["Photographs taken", r.photos || "—"], ["Video taken", r.video || "—"]);
-  if (String(r.documentedResults || "").trim()) rows.push(["Additional calculation notes", r.documentedResults]);
   if (String(r.comments || "").trim()) rows.push(["Administrative comments", r.comments]);
   return rows;
 }
 function reportFields(r) { return identityPairs(r); }
+function worksheetFields(r) {
+  const rows = [];
+  (r.explosives || []).forEach((line, i) => {
+    const n = i + 1;
+    rows.push(["Explosive " + n + " — type", line.type || "—"]);
+    rows.push(["Explosive " + n + " — amount", line.amount || "—"]);
+    rows.push(["Explosive " + n + " — grains", line.grains || "—"]);
+  });
+  rows.push(
+    ["R.E. factor", r.reFactor || "—"],
+    ["K factor", r.kFactor || "—"],
+    ["Room length (ft)", r.roomLength || "—"],
+    ["Room width (ft)", r.roomWidth || "—"],
+    ["Room height (ft)", r.roomHeight || "—"],
+  );
+  const work = Charge.buildWork(r);
+  if (work.figures) rows.push(["Total grains", Charge.formatGrains(work.figures.totalGrains)]);
+  else if (r.legacyResults && String(r.resultGrains || "").trim()) rows.push(["Total grains", r.resultGrains]);
+  else rows.push(["Total grains", "—"]);
+  work.steps.forEach((step) => {
+    const parts = [];
+    if (step.formula) parts.push(step.formula);
+    if (step.expression) parts.push(step.expression);
+    parts.push(step.result || "—");
+    if (step.note) parts.push(step.note);
+    rows.push([step.title, parts.join("\n")]);
+  });
+  if (!work.figures && r.legacyResults) {
+    rows.push(
+      ["Recorded LBS", r.resultLbs || "—"],
+      ["Recorded LBS TNT", r.resultTnt || "—"],
+      ["Recorded MSD (ft)", r.resultMsd || "—"],
+      ["Recorded room volume", r.resultVolume || "—"],
+      ["Recorded interior PSI", r.resultPsi || "—"],
+    );
+  }
+  rows.push(["Pressure check", work.figures ? Charge.statusCopy(work.figures.status) : (r.legacyResults ? "Previously recorded results stay until a grain weight is entered." : "No grain weight entered.")]);
+  if (String(r.documentedResults || "").trim()) rows.push(["Additional calculation notes", r.documentedResults]);
+  return rows;
+}
 
 function renderWork(host, r) {
   host.replaceChildren();
@@ -383,16 +422,34 @@ function edit(existing) {
   const finish = section("Finish");
   const actions = el("div", null, finish);
   actions.className = "actions";
-  btn("Check fields", () => {
+  const checkHost = el("div", null, finish);
+  checkHost.className = "field-check";
+  checkHost.setAttribute("role", "status");
+  checkHost.setAttribute("aria-live", "polite");
+  function showFieldCheck() {
     const gaps = missing(current);
     const work = Charge.buildWork(current);
-    note(gaps.length ? "Still needed: " + gaps.join(", ") + "." : "Required fields are present. " + (work.figures ? Charge.statusCopy(work.figures.status) : "No grain weight entered."));
-  }, actions, "ghost");
+    checkHost.replaceChildren();
+    note("");
+    if (gaps.length) {
+      checkHost.className = "field-check banner over-both";
+      el("strong", "Still needed", checkHost);
+      const ul = el("ul", null, checkHost);
+      gaps.forEach((item) => el("li", item, ul));
+    } else {
+      const status = work.figures ? work.figures.status : "";
+      checkHost.className = "field-check banner " + status;
+      el("strong", "Required fields are present.", checkHost);
+      el("p", work.figures ? Charge.statusCopy(work.figures.status) : "No grain weight entered.", checkHost);
+    }
+    checkHost.scrollIntoView({ block: "nearest" });
+  }
+  btn("Check fields", showFieldCheck, actions, "ghost");
   btn("Save draft", () => { autoSave(); note(current ? "Draft saved on this device." : ""); }, actions, "gold");
   btn("Preview", () => printReport(current), actions, "ghost");
   btn("Lock report", () => {
     const gaps = missing(current);
-    if (gaps.length) { note("Still needed: " + gaps.join(", ") + "."); return; }
+    if (gaps.length) { showFieldCheck(); return; }
     const work = Charge.buildWork(current);
     const extra = work.figures ? Charge.statusCopy(work.figures.status) : "No grain weight is entered.";
     if (!confirm("Lock this report? It stays on this device and can still be printed or exported. " + extra)) return;
@@ -414,10 +471,10 @@ function grainError(raw) {
 }
 function missing(r) {
   const items = [];
-  if (!String(r.number || "").trim()) items.push(numberHeading(r).toLowerCase());
-  if (!String(r.date || "").trim()) items.push("date");
-  if (!String(r.location || "").trim()) items.push("location");
-  if (!String(r.primary || "").trim()) items.push("primary breacher");
+  if (!String(r.number || "").trim()) items.push(numberHeading(r));
+  if (!String(r.date || "").trim()) items.push("Date");
+  if (!String(r.location || "").trim()) items.push("Location");
+  if (!String(r.primary || "").trim()) items.push("Primary breacher");
   return items;
 }
 
@@ -764,8 +821,10 @@ function printReport(r) {
   el("h2", "Pennsylvania State Police Breacher Report", p);
   if (r.status === "Completed") el("p", "Locked report", p);
   identityPairs(r).forEach((pair) => block(p, pair[0], pair[1]));
+  el("h2", "Charge worksheet", p);
+  worksheetFields(r).forEach((pair) => block(p, pair[0], pair[1]));
   el("h2", "Results", p);
-  outcomeFields(r).filter((pair) => pair[0] !== "Additional calculation notes").forEach((pair) => block(p, pair[0], pair[1]));
+  outcomeFields(r).forEach((pair) => block(p, pair[0], pair[1]));
   if (!(r.images || []).length) el("p", "No photographs attached.", p);
   (r.images || []).forEach((img, i) => {
     const page = el("div", null, p);

@@ -84,7 +84,12 @@ async function makeReportPDF(r) {
   }
   start("BREACHER'S REPORT");
   reportFields(r).forEach(function (pair) { write(pair[0], true); write(pair[1] || "—"); });
-  outcomeFields(r).filter(function (pair) { return pair[0] !== "Additional calculation notes"; }).forEach(function (pair) { write(pair[0], true); write(pair[1] || "—"); });
+  y += 12;
+  write("CHARGE WORKSHEET", true);
+  worksheetFields(r).forEach(function (pair) { write(pair[0], true); write(pair[1] || "—"); });
+  y += 12;
+  write("RESULTS", true);
+  outcomeFields(r).forEach(function (pair) { write(pair[0], true); write(pair[1] || "—"); });
   finish();
   for (var i = 0; i < (r.images || []).length; i++) {
     var p = r.images[i];
